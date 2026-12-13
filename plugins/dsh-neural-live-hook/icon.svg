@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Neural live hook">
+  <defs>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#4ff0ff"/>
+      <stop offset="100%" stop-color="#a06bff" stop-opacity="0.15"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4ff0ff" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#ff5fd2" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0a0f1e"/>
+  <g stroke="url(#edge)" stroke-width="1.6" fill="none" stroke-linecap="round">
+    <path d="M32 32 L14 18"/>
+    <path d="M32 32 L14 46"/>
+    <path d="M32 32 L50 18"/>
+    <path d="M32 32 L50 46"/>
+    <path d="M14 18 L14 46" opacity="0.35"/>
+    <path d="M50 18 L50 46" opacity="0.35"/>
+  </g>
+  <g fill="url(#core)">
+    <circle cx="32" cy="32" r="8.5"/>
+  </g>
+  <g fill="#ffb35c">
+    <circle cx="14" cy="18" r="3"/>
+    <circle cx="14" cy="46" r="3"/>
+    <circle cx="50" cy="18" r="3"/>
+    <circle cx="50" cy="46" r="3"/>
+  </g>
+  <circle cx="32" cy="32" r="13" fill="none" stroke="#4ff0ff" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="3 4"/>
+</svg>

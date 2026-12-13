@@ -1,0 +1,13 @@
+# NEURAL ABYSS live hook — inserts one Host plugin row.
+# Config keys (all optional, shown with their defaults):
+#   url                        http://127.0.0.1:7788/ingest
+#   enabled                    true
+#   observeAuxiliaryLlmCalls   true   (session titles / compaction summaries)
+#   logFile                    null   (set a path to mirror events as JSONL)
+#   pingEveryMs                15000  (heartbeat for the SSE page; 0 disables)
+- insert:
+    - id: neural-live-hook
+      name: dsh-neural-live-hook
+      config:
+        url: http://127.0.0.1:7788/ingest
+        enabled: true

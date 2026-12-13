@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "神经脉冲实况钩子",
+    "description": "把每一次真实的模型调用（开始、逐 token 增量、用量、结束）推送到 NEURAL ABYSS 桥接服务，供神经节点脉冲页面实时渲染。",
+    "detail": "docs/DETAIL.md"
+  }
+}

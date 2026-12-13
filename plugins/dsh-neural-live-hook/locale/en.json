@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Neural live hook",
+    "description": "Posts every live model call (start, per-token deltas, usage, end) to the NEURAL ABYSS bridge so the neural-pulse page can render real activity.",
+    "detail": "docs/DETAIL.md"
+  }
+}
