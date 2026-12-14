@@ -2379,6 +2379,9 @@ window.__ModuleLoader__.load({
         '  --dsw-specific-bubble-highlight:transparent;',
         '  --dsw-specific-input-major:transparent;',
         '  --dsw-specific-guide-hero:transparent;',
+        /* 菜单表面（DSH 的 MenuSurface 用 .material + 这个 token 画底）：保留不透明，否则菜单会浮在聊天文字上 */
+        '  --dsw-menu-surface-fill:rgba(10,16,26,.96);',
+        '  --dsw-alias-menu-group-header-fill:rgba(10,16,26,.96);',
         '}',
         /* 骨架层（body 下面两层容器）无条件透明：不同版本的框架用的 token 不一样，
            直接清掉这一层的底色，壁纸才不会又被盖住 */
