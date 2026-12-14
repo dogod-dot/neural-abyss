@@ -34,7 +34,7 @@
 
 **方式 A · 一键装（推荐）**
 
-1. 下载本仓库，或直接下 `NeuralAbyss-DSH-1.17.0.zip`
+1. 下载本仓库，或直接下 `NeuralAbyss-DSH-1.18.0.zip`
 2. 右键 `install/一键安装.ps1` →「使用 PowerShell 运行」
 3. 重启 DSH
 

@@ -117,9 +117,9 @@ function createAbyssLayer(React, NL) {
     /* 壁纸上叠一层极淡的星云色晕：空白区域不再是死黑，有了冷暖过渡 */
     '.nab-wall::after{content:"";position:absolute;inset:0;pointer-events:none;',
     '  background:',
-    '    radial-gradient(115% 78% at 50% 36%, rgba(34,86,128,.22), transparent 62%),',
-    '    radial-gradient(90% 62% at 80% 84%, rgba(122,64,164,.15), transparent 70%),',
-    '    radial-gradient(75% 55% at 16% 80%, rgba(28,128,148,.13), transparent 72%),',
+    '    radial-gradient(115% 78% at 50% 36%, rgba(34,86,128,.16), transparent 62%),',
+    '    radial-gradient(90% 62% at 80% 84%, rgba(122,64,164,.10), transparent 70%),',
+    '    radial-gradient(75% 55% at 16% 80%, rgba(28,128,148,.09), transparent 72%),',
     '    radial-gradient(140% 100% at 50% 50%, transparent 55%, rgba(2,5,10,.45) 100%);',
     '}',
     /* 浮层 / 菜单面板：必须自带不透明底，否则文字会和背后的聊天内容叠在一起（子智能体面板就是这样糊掉的） */
@@ -399,7 +399,7 @@ function createAbyssLayer(React, NL) {
       var disposed = false;
       var raf = 0, last = 0, t = 0, flash = 0, beatAt = 0, frameCount = 0;
       var lastBeatFrames = 0, lastBeatT = 0;
-      var postExp = 1.12;   // 自动曝光的起点，之后按实测亮度自己调
+      var postExp = 1.0;   // 自动曝光的起点，之后按实测亮度自己调
       var dpr = 1;
 
       function measure() {
@@ -420,7 +420,7 @@ function createAbyssLayer(React, NL) {
       }
       var engine = built.engine, signal = built.signal;
       // 壁纸是唯一画面层（上面没有 HUD / 遮罩），曝光和泛光给足才像原方案
-      try { engine.post.exposure = 1.12; engine.post.bloom = 1.2; engine.post.threshold = 0.66; } catch (e) {}
+      try { engine.post.exposure = 1.0; engine.post.bloom = 0.82; engine.post.threshold = 0.80; } catch (e) {}
       engine.resize(window.innerWidth, window.innerHeight, dpr);
 
       var source = createSource();
@@ -522,9 +522,9 @@ function createAbyssLayer(React, NL) {
         engine.postEnabled = hasFx;
         engine.gain = hasFx ? 1.0 : 3.2;
         if (hasFx) {
-          engine.post.bloom = cfg.glow ? 1.25 : 0.18;
+          engine.post.bloom = cfg.glow ? 0.82 : 0.14;      // 泛光收一点：之前 1.25 偏亮
           engine.post.exposure = postExp;
-          engine.post.threshold = cfg.glow ? 0.66 : 1.15;
+          engine.post.threshold = cfg.glow ? 0.80 : 1.20;   // 阈值抬高 => 只有真正的高光才起泛光
           // 电影感调色：基础色散 / 变形光条 / 胶片颗粒 / 暗角；命中闪光时的增强由引擎按 flash 自动加
           engine.post.streak = cfg.glow ? 0.30 : 0.0;
           engine.post.aberration = 0.00055;
@@ -532,8 +532,9 @@ function createAbyssLayer(React, NL) {
           engine.post.vignette = 0.52;
           engine.post.scanline = 0.012;
           engine.post.abBoost = 3.0;
-          engine.post.streakBoost = 2.2;
-          engine.post.warpBoost = 0.85;
+          engine.post.streakBoost = 1.7;
+          engine.post.warp = 0.0;          // 引力透镜：已按反馈关闭
+          engine.post.warpBoost = 0.0;
         }
         // 语义化配色：reasoning/thinking → 暖金；tool → 紫；正文 → 冷白青（无事件 2.6s 后回到中性）
         (function () {
@@ -579,9 +580,9 @@ function createAbyssLayer(React, NL) {
             var mean = sum / (px.length / 4);
             // 自动曝光：不同窗口尺寸/DPR 下画面亮度差很多，按实测均值自己收放，
             // 保证"看得见"又不至于糊成一片白。
-            var target = 26;
-            if (mean < target * 0.7 && postExp < 2.6) {
-              postExp = Math.min(2.6, postExp * 1.25);
+            var target = 19;
+            if (mean < target * 0.7 && postExp < 2.2) {
+              postExp = Math.min(2.2, postExp * 1.22);
             } else if (mean > target * 2.0 && postExp > 0.25) {
               postExp = Math.max(0.25, postExp * 0.88);
             }

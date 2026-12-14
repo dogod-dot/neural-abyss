@@ -32,8 +32,9 @@
     '  float a = h21(i), b = h21(i+vec2(1,0)), c = h21(i+vec2(0,1)), d = h21(i+vec2(1,1));',
     '  return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);',
     '}',
-    'float fbm(vec2 p){ float s=0.0, a=0.55; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.04+vec2(13.1,7.3); a*=0.5; } return s; }',
-    /* 一层星点：每个网格最多一颗，返回带色温的亮度（蓝白 / 暖白） */
+    'float fbm(vec2 p){ float s=0.0, a=0.55; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.04+vec2(13.1,7.3); a*=0.5; } return s; }',
+    'float fbm3(vec2 p){ float s=0.0, a=0.55; for(int i=0;i<3;i++){ s+=a*vn(p); p=p*2.07+vec2(7.7,3.1); a*=0.5; } return s; }',
+    /* 一层星点：每个网格最多一颗，返回带色温的亮度（蓝白 → 暖白） */
     'vec3 stars(vec2 p, float scale, float density, float rad, float t){',
     '  vec2 sp = p*scale;',
     '  vec2 id = floor(sp);',
@@ -52,30 +53,47 @@
     '  vec2 uv = gl_FragCoord.xy / uRes;',
     '  vec2 p = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;',
     '  float r = length(p);',
-    '  vec3 col = mix(vec3(0.0030,0.0068,0.0150), vec3(0.0005,0.0013,0.0036), smoothstep(0.0,1.0,uv.y));',
-    '  col += vec3(0.006,0.018,0.032) * smoothstep(1.20,0.02,r) * (0.55+uEnergy*0.55);',
-    /* 银河带：一条略微弯曲、有厚度的尘埃带 */
-    '  float ang = -0.30;',
+    /* 深空底色：上深下略暖的冷蓝，留出足够暗部让星云浮出来 */
+    '  vec3 col = mix(vec3(0.0026,0.0058,0.0130), vec3(0.0004,0.0011,0.0030), smoothstep(0.0,1.0,uv.y));',
+    '  col += vec3(0.006,0.018,0.032) * smoothstep(1.20,0.02,r) * (0.50+uEnergy*0.45);',
+    /* 银河几何：一条略弯的斜带，分"薄核 + 宽晕"两层 */
+    '  float ang = -0.34;',
     '  vec2 bp = vec2(p.x*cos(ang) - p.y*sin(ang), p.x*sin(ang) + p.y*cos(ang));',
-    '  bp.y -= 0.10 + 0.035*sin(bp.x*1.7 + 0.6);',
-    '  float band = exp(-bp.y*bp.y*9.0) * smoothstep(-0.95,-0.20,bp.x) * (1.0 - smoothstep(0.55, 1.05, bp.x));',
-    '  vec2 drift = vec2(uTime*0.006, -uTime*0.004);',
-    '  vec2 q = p*2.1 + drift;',
-    '  float n1 = fbm(q + fbm(q*0.55)*0.9);',
-    '  float n2 = fbm(q*2.1 - vec2(uTime*0.011, uTime*0.007));',
-    '  vec3 neb = mix(vec3(0.045,0.20,0.34), vec3(0.28,0.10,0.52), smoothstep(0.32,0.92,n2));',
-    '  float nebAmt = pow(n1, 4.0) * (0.06 + uEnergy*0.13) + band * pow(n1, 2.0) * 0.24;',
-    '  col += neb * nebAmt * 0.55;',
-    /* 尘埃暗纹：带内几条吸光的暗缝，让银河有层次而不是一团亮 */
-    '  float lane = smoothstep(0.02, 0.30, fbm(bp*5.0 + vec2(3.1,7.7) + drift*3.0));',
-    '  col *= 1.0 - band * lane * 0.50;',
-    /* 银心：一点暖色，避免整幅发紫 */
-    '  col += vec3(0.62,0.36,0.17) * band * pow(fbm(bp*3.4+vec2(9.2,1.3)), 2.6) * 0.22;',
-    /* 星点三层：细尘 / 中星 / 亮星（亮星在银河带附近更密更亮） */
-    '  vec3 st = stars(p + vec2(0.013,0.007), 640.0, 0.0065, 0.55, uTime) * 0.22;',
-    '  st += stars(p, 240.0, 0.0045, 0.42, uTime) * 0.45;',
-    '  st += stars(p, 46.0, 0.010, 0.16, uTime) * (0.55 + band*0.6);',
-    '  col += st * vec3(0.72,0.84,1.0) * smoothstep(1.45,0.10,r) * 0.85;',
+    '  float y = bp.y - (0.085 + 0.040*sin(bp.x*1.55 + 0.6) + 0.018*sin(bp.x*3.7 + 2.1));',
+    '  float extent = smoothstep(-1.05,-0.25,bp.x) * (1.0 - smoothstep(0.45,1.05,bp.x));',
+    '  float core = exp(-y*y*52.0);',
+    '  float halo = exp(-y*y*8.5);',
+    '  float band = (core*0.72 + halo*0.34) * extent;',
+    /* 漂移 + 域扭曲：让星云像有体积的云，而不是均匀的噪声 */
+    '  vec2 drift = vec2(uTime*0.005, -uTime*0.0035);',
+    '  vec2 q = p*2.15 + drift;',
+    '  float warp = fbm(q*0.62 + 3.7);',
+    '  float n1 = fbm(q + warp*1.10);',
+    '  float n2 = fbm(q*2.3 - drift*1.8 + vec2(4.2,1.9));',
+    '  float clouds = smoothstep(0.30, 0.86, n1);',
+    '  float fine = fbm3(bp*8.5 + drift*2.2 + warp*0.6);',
+    /* 色带：青蓝 → 紫 → 少量暖铜，贴近真实深空照片的冷主调配暖核 */
+    '  vec3 cool = vec3(0.085,0.235,0.44);',
+    '  vec3 violet = vec3(0.34,0.165,0.56);',
+    '  vec3 warm = vec3(0.66,0.44,0.24);',
+    '  vec3 gcol = mix(cool, violet, smoothstep(0.32,0.80,n2));',
+    '  gcol = mix(gcol, warm, smoothstep(0.62,0.98,n1)*0.24);',
+    /* 发光：宽晕只给一点底光，亮的部分由云絮调制，再叠一层细颗粒 */
+    '  float em = band * (0.07 + 0.52*clouds*clouds) * (0.45 + 0.65*fine);',
+    '  col += gcol * em * 0.40;',
+    /* 尘埃带：脊状噪声切出丝状暗纹 —— 真实银河最标志性的细节 */
+    '  float ridge = 1.0 - abs(fbm3(bp*5.6 + drift*2.6 + vec2(1.7,8.2))*2.0 - 1.0);',
+    '  float lanes = smoothstep(0.58, 0.93, ridge) * smoothstep(0.15,0.75,halo) * extent;',
+    '  col *= 1.0 - lanes * 0.66;',
+    /* 银心核球：暖色、集中、量小 */
+    '  float bulge = exp(-pow((bp.x + 0.22)*2.8, 2.0)) * exp(-y*y*90.0);',
+    '  col += warm * bulge * 0.085;',
+    /* 星点四层：极细星尘（只在银河带里） / 细尘 / 中星 / 亮星 */
+    '  vec3 st = stars(p + vec2(0.017,0.011), 900.0, 0.022, 0.50, uTime) * (0.02 + band*0.30);',
+    '  st += stars(p + vec2(0.013,0.007), 640.0, 0.0060, 0.55, uTime) * 0.20;',
+    '  st += stars(p, 240.0, 0.0062, 0.42, uTime) * 0.42;',
+    '  st += stars(p, 46.0, 0.0095, 0.16, uTime) * (0.50 + band*0.65);',
+    '  col += st * vec3(0.72,0.84,1.0) * smoothstep(1.45,0.10,r) * 0.75;',
     '  col += vec3(0.012,0.045,0.075) * exp(-r*r*3.4) * (0.25 + uFocus*0.6);',
     '  col += (h21(gl_FragCoord.xy + uTime) - 0.5) * 0.007;',
     '  outColor = vec4(max(col,0.0), 1.0);',
@@ -675,8 +693,8 @@
       streak: qnum('streak', 0.18),          // 变形镜头光条的基础强度
       abBoost: qnum('abBoost', 2.4),         // 每单位 flash 额外加的色散量
       streakBoost: qnum('streakBoost', 1.9), // 每 unit flash 额外加的光条
-      warp: qnum('warp', 0.0),               // 引力透镜基础强度
-      warpBoost: qnum('warpBoost', 1.0),     // 每单位 flash 额外加的透镜扭曲
+      warp: qnum('warp', 0.0),               // 引力透镜（已关）
+      warpBoost: qnum('warpBoost', 0.0),     // 每单位 flash 额外加的透镜扭曲
       mood: [1, 1, 1]                        // 语义化染色（由宿主按事件类型写入）
     };
 
@@ -993,10 +1011,10 @@
       if (E.postEnabled && E.fx && E.fx.end) {
         try {
           E.fx.end({
-            bloom: E.post.bloom + (frame.flash || 0) * 0.22,
+            bloom: E.post.bloom + (frame.flash || 0) * 0.14,
             threshold: E.post.threshold,
-            exposure: E.post.exposure + (frame.flash || 0) * 0.10,
-            aberration: E.post.aberration + 0.00025 * (frame.energy || 0) + (E.post.abBoost || 0) * 0.0006 * (frame.flash || 0),
+            exposure: E.post.exposure + (frame.flash || 0) * 0.05,
+            aberration: E.post.aberration + 0.00018 * (frame.energy || 0) + (E.post.abBoost || 0) * 0.00045 * (frame.flash || 0),
             streak: (E.post.streak || 0) + (E.post.streakBoost || 0) * (frame.flash || 0),
             warp: (E.post.warp || 0) + (E.post.warpBoost || 0) * (frame.flash || 0),
             mood: E.post.mood,
