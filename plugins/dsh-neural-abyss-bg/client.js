@@ -2385,22 +2385,31 @@ window.__ModuleLoader__.load({
         'html[data-nab] body > *,html[data-nab] body > * > *,html[data-nab] body > * > * > *{',
         '  background-color:transparent !important;',
         '}',
-        /* 逐层透明化 —— 但把"控件"排除掉：
-           button / input / switch / checkbox / toggle / tab 这些必须有底色才看得见，
-           之前一刀切把开关和图标都清没了（用户反馈"协作开关看不见"）。
-           background-image 也不再清：很多页头、图标、渐变本来靠它上色。 */
-        'html[data-nab] *:not(img):not(canvas):not(video):not(svg):not(path):not(button):not(input):not(select):not(textarea):not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not([role="slider"]):not([role="tab"]):not([role="menuitem"]):not([role="option"]):not([class*="switch"]):not([class*="Switch"]):not([class*="toggle"]):not([class*="Toggle"]):not([class*="knob"]):not([class*="track"]):not([class*="Track"]):not([class*="checkbox"]):not([class*="Checkbox"]):not([class*="slider"]):not([class*="Slider"]){',
+        /* 逐层透明化：
+           - 控件（button / 各类 switch / checkbox / tab / slider …）及其**所有后代**保持原样 ——
+             旋钮、滑块这些子元素以前被清成透明，导致"看得到开关看不到哪一档"。
+           - 其余元素：底色 + 背景图一律清掉。页头那种大块渐变（background-image）就是插件页
+             上方那块黑色的来源。 */
+        'html[data-nab] *:not(img):not(canvas):not(video):not(svg):not(svg *):not(path):not(input):not(textarea):not(select):not(button):not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not([role="slider"]):not([role="tab"]):not([role="menuitemradio"]):not([role="option"]):not(button *):not([role="switch"] *):not([role="checkbox"] *):not([role="radio"] *):not([role="slider"] *):not([role="tab"] *):not([role="menuitemradio"] *):not([role="option"] *){',
         '  background-color:transparent !important;',
+        '  background-image:none !important;',
         '}',
-        /* 控件本身：保持自己的底色不动；如果它原本用的是被我们清空的主题 token，
-           就给它一块半透明玻璃底，保证在深空背景上依然看得见。 */
-        'html[data-nab] button,html[data-nab] [role="switch"],html[data-nab] [role="checkbox"],html[data-nab] [role="tab"],html[data-nab] [class*="switch"],html[data-nab] [class*="toggle"],html[data-nab] [class*="Switch"],html[data-nab] [class*="Toggle"]{',
+        /* 伪元素（页头的大块渐变常画在 ::before / ::after 上）同样清掉；
+           控件子树里的伪元素保留（开关旋钮、勾选标记要用）。 */
+        'html[data-nab] *::before,html[data-nab] *::after{background-color:transparent !important;background-image:none !important}',
+        'html[data-nab] :is(button,[role="switch"],[role="checkbox"],[role="radio"],[role="slider"],[role="tab"])::before,html[data-nab] :is(button,[role="switch"],[role="checkbox"],[role="radio"],[role="slider"],[role="tab"])::after{background-color:revert-layer !important;background-image:revert-layer !important}',
+        /* 控件本身：恢复主题 token，保证旋钮/轨道用自己的颜色；再给一块玻璃底兜底 */
+        'html[data-nab] button,html[data-nab] [role="switch"],html[data-nab] [role="checkbox"],html[data-nab] [role="radio"],html[data-nab] [role="tab"],html[data-nab] [role="slider"]{',
         '  --dsw-alias-bg-base:rgba(18,28,44,.78);',
         '  --dsw-specific-input-major:rgba(18,28,44,.78);',
         '}',
-        'html[data-nab] input,html[data-nab] select,html[data-nab] textarea{',
-        '  background-color:rgba(14,22,36,.72) !important;',
-        '  color:inherit !important;',
+        /* 选中的档位给一个明确的强调色，避免"看不出哪一档" */
+        'html[data-nab] [role="switch"][aria-checked="true"],html[data-nab] [role="checkbox"][aria-checked="true"],html[data-nab] [role="radio"][aria-checked="true"]{',
+        '  background-color:rgba(64,132,240,.85) !important;',
+        '}',
+        'html[data-nab] [role="tab"][aria-selected="true"]{',
+        '  background-color:rgba(56,116,214,.55) !important;',
+        '  color:#f2f8ff !important;',
         '}',
         'html[data-nab] [role="menu"]{background-color:rgba(14,20,30,.96) !important}',
         'html[data-nab] [role="dialog"]{background-color:rgba(10,15,24,.97) !important}',
@@ -2413,6 +2422,22 @@ window.__ModuleLoader__.load({
         '    radial-gradient(90% 62% at 80% 84%, rgba(122,64,164,.15), transparent 70%),',
         '    radial-gradient(75% 55% at 16% 80%, rgba(28,128,148,.13), transparent 72%),',
         '    radial-gradient(140% 100% at 50% 50%, transparent 55%, rgba(2,5,10,.45) 100%);',
+        '}',
+        /* 浮层 / 菜单面板：必须自带不透明底，否则文字会和背后的聊天内容叠在一起（子智能体面板就是这样糊掉的） */
+        'html[data-nab] body [class*="_portal"],html[data-nab] body [class*="_submenu"],html[data-nab] body [class*="_popover"],html[data-nab] body [class*="_tooltip"],html[data-nab] body [class*="_toast"],html[data-nab] body [role="menu"],html[data-nab] body [role="listbox"],html[data-nab] body [role="dialog"],html[data-nab] body [role="tooltip"]{',
+        '  background-color:rgba(10,16,26,.96) !important;',
+        '  -webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);',
+        '  box-shadow:0 10px 36px rgba(0,0,0,.5);',
+        '}',
+        /* 子智能体/团队面板（aside._2ImHa_panel）与悬停卡片：同属浮层，给同样的不透明底 */
+        'html[data-nab] body aside[class]:not(#a):not(#b),html[data-nab] body [class*="_2ImHa_"][class]:not(#a):not(#b){',
+        '  background-color:rgba(10,16,26,.97) !important;',
+        '  box-shadow:0 10px 36px rgba(0,0,0,.5);',
+        '}',
+        'html[data-nab] body [class*="_KGxpjW_card"][class]:not(#a):not(#b){background-color:rgba(10,16,26,.97) !important;box-shadow:0 10px 36px rgba(0,0,0,.55) !important;border-radius:10px}',
+        /* 菜单里被选中的那一项 */
+        'html[data-nab] body [role="menuitemcheckbox"][aria-checked="true"],html[data-nab] body [role="menuitemradio"][aria-checked="true"],html[data-nab] body [class*="_selected"]{',
+        '  background-color:rgba(64,132,240,.28) !important;',
         '}',
         'html[data-nab][data-nab-ink="light"]{',
         '  --dsw-alias-label-primary:#e9f2f8;',
@@ -2555,6 +2580,7 @@ window.__ModuleLoader__.load({
             });
           };
           window.addEventListener('error', onErr);
+    
     
           /* ---- 壁纸挂到整个窗口（含左侧任务栏）：fixed + z-index:-1 ---- */
           var htmlEl = document.documentElement;
@@ -2730,6 +2756,26 @@ window.__ModuleLoader__.load({
             } catch (e) { /* ignore */ }
             last = 0;
           };
+          // 浮层面板（aside._2ImHa_panel：子智能体 / 团队 / 环境）内联刷不透明底，关掉时还原
+          var paintTimer = setInterval(function () {
+            try {
+              var as = document.querySelectorAll('aside[class*="_2ImHa_"]');
+              var onNow = !!stRef.current.on;
+              for (var ai = 0; ai < as.length; ai++) {
+                if (onNow) {
+                  if (!as[ai].__nabPainted) {
+                    as[ai].__nabPainted = as[ai].style.getPropertyValue('background-color');
+                    as[ai].style.setProperty('background-color', 'rgba(10,16,26,.97)', 'important');
+                    as[ai].style.setProperty('box-shadow', '0 10px 36px rgba(0,0,0,.5)', 'important');
+                  }
+                } else if (as[ai].__nabPainted !== undefined) {
+                  as[ai].style.removeProperty('background-color');
+                  as[ai].style.removeProperty('box-shadow');
+                  delete as[ai].__nabPainted;
+                }
+              }
+            } catch (e) { /* ignore */ }
+          }, 400);
           applyToggleRef.current(stRef.current.on);
     
           function frameLoop(ts) {
@@ -2846,6 +2892,7 @@ window.__ModuleLoader__.load({
             if (raf) cancelAnimationFrame(raf);
             window.removeEventListener('resize', resize);
             window.removeEventListener('error', onErr);
+            try { clearInterval(paintTimer); } catch (e) { /* ignore */ }
             try { source.dispose(); } catch (e) { /* ignore */ }
             try {
               var gl = canvas.getContext('webgl2');

@@ -1,6 +1,6 @@
 {
   "name": "dsh-neural-abyss-bg",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "description": "NEURAL ABYSS 背景层：把每次 DeepSeek 模型调用的神经脉冲画成 DSH 界面的背景，右下角一个按钮开关。",
   "type": "module",
