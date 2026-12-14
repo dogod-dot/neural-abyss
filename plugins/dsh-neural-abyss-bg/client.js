@@ -2385,16 +2385,35 @@ window.__ModuleLoader__.load({
         'html[data-nab] body > *,html[data-nab] body > * > *,html[data-nab] body > * > * > *{',
         '  background-color:transparent !important;',
         '}',
-        /* 所有后代的面也透明（除输入框/按钮/菜单这类需要可点的实体）。
-           这就是"全部透明化"：任何一层都不能再挡住壁纸。 */
-        'html[data-nab] *:not(img):not(canvas):not(video):not(svg):not(path){',
+        /* 逐层透明化 —— 但把"控件"排除掉：
+           button / input / switch / checkbox / toggle / tab 这些必须有底色才看得见，
+           之前一刀切把开关和图标都清没了（用户反馈"协作开关看不见"）。
+           background-image 也不再清：很多页头、图标、渐变本来靠它上色。 */
+        'html[data-nab] *:not(img):not(canvas):not(video):not(svg):not(path):not(button):not(input):not(select):not(textarea):not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not([role="slider"]):not([role="tab"]):not([role="menuitem"]):not([role="option"]):not([class*="switch"]):not([class*="Switch"]):not([class*="toggle"]):not([class*="Toggle"]):not([class*="knob"]):not([class*="track"]):not([class*="Track"]):not([class*="checkbox"]):not([class*="Checkbox"]):not([class*="slider"]):not([class*="Slider"]){',
         '  background-color:transparent !important;',
-        '  background-image:none !important;',
+        '}',
+        /* 控件本身：保持自己的底色不动；如果它原本用的是被我们清空的主题 token，
+           就给它一块半透明玻璃底，保证在深空背景上依然看得见。 */
+        'html[data-nab] button,html[data-nab] [role="switch"],html[data-nab] [role="checkbox"],html[data-nab] [role="tab"],html[data-nab] [class*="switch"],html[data-nab] [class*="toggle"],html[data-nab] [class*="Switch"],html[data-nab] [class*="Toggle"]{',
+        '  --dsw-alias-bg-base:rgba(18,28,44,.78);',
+        '  --dsw-specific-input-major:rgba(18,28,44,.78);',
+        '}',
+        'html[data-nab] input,html[data-nab] select,html[data-nab] textarea{',
+        '  background-color:rgba(14,22,36,.72) !important;',
+        '  color:inherit !important;',
         '}',
         'html[data-nab] [role="menu"]{background-color:rgba(14,20,30,.96) !important}',
         'html[data-nab] [role="dialog"]{background-color:rgba(10,15,24,.97) !important}',
         'html[data-nab] [role="listbox"]{background-color:rgba(14,20,30,.96) !important}',
         /* 浅色主题 + 深空壁纸：把正文文字提亮，否则深底深字读不了 */
+        /* 壁纸上叠一层极淡的星云色晕：空白区域不再是死黑，有了冷暖过渡 */
+        '.nab-wall::after{content:"";position:absolute;inset:0;pointer-events:none;',
+        '  background:',
+        '    radial-gradient(115% 78% at 50% 36%, rgba(34,86,128,.22), transparent 62%),',
+        '    radial-gradient(90% 62% at 80% 84%, rgba(122,64,164,.15), transparent 70%),',
+        '    radial-gradient(75% 55% at 16% 80%, rgba(28,128,148,.13), transparent 72%),',
+        '    radial-gradient(140% 100% at 50% 50%, transparent 55%, rgba(2,5,10,.45) 100%);',
+        '}',
         'html[data-nab][data-nab-ink="light"]{',
         '  --dsw-alias-label-primary:#e9f2f8;',
         '  --dsw-alias-label-secondary:#b6c8d6;',
