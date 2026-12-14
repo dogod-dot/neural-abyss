@@ -483,6 +483,8 @@ window.__ModuleLoader__.load({
       uniform vec4 uBloomExp;
       uniform vec4 uScreen;
       uniform vec4 uTimeAspect;
+      uniform float uWarp;
+      uniform vec3 uMood;
       out vec4 oColor;
       
       const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -519,6 +521,9 @@ window.__ModuleLoader__.load({
         float r2 = dot(p, p);
       
         vec2 q = p * (1.0 - lens * r2);
+        // 冲击波引力透镜：峰值时整幅画面沿径向被"吸"一下（中心强、边缘衰减），200ms 内衰减回位
+        float wp = uWarp * exp(-r2 * 1.7);
+        q *= 1.0 + wp * 0.16;
         q.x /= aspect;
         vec2 uv = vec2(0.5) + q;
       
@@ -560,6 +565,7 @@ window.__ModuleLoader__.load({
         }
       
         col *= exposure;
+        col *= uMood;
       
         float lum = dot(col, LUMA);
         col += vec3(0.030, 0.0, 0.042) * heat * smoothstep(0.02, 0.55, lum);
@@ -603,6 +609,8 @@ window.__ModuleLoader__.load({
           exposure: 1.05,
           aberration: 0.0016,
           streak: 0.0,
+          warp: 0.0,
+          mood: [1, 1, 1],
           grain: 0.055,
           vignette: 0.42,
           scanline: 0.035,
@@ -966,6 +974,8 @@ window.__ModuleLoader__.load({
             var time = num(p.time, DEFAULTS.time);
             var dither = clampf(num(p.dither, 1), 0, 1);
             var lens = clampf(num(p.lens, 0.008 + 0.010 * heat), 0, 0.02);
+            var warp = clampf(num(p.warp, DEFAULTS.warp), 0, 1.5);
+            var mood = (p.mood && p.mood.length === 3) ? p.mood : DEFAULTS.mood;
       
             // 可选 QA 覆盖：NL.fx.override = {bloom:…, threshold:…, …} 会盖在调用方参数之上，
             // 用来在不改集成代码的前提下对真实页面 A/B 参数。默认 null，生产路径零影响。
@@ -1024,6 +1034,8 @@ window.__ModuleLoader__.load({
               gl.uniform4f(P.comp.u.uBloomExp, bloom, exposure, aberration, grain);
               gl.uniform4f(P.comp.u.uScreen, vignette, scanline, heat, lens);
               gl.uniform4f(P.comp.u.uTimeAspect, time, W / Math.max(1, H), dither, streak);
+              gl.uniform1f(P.comp.u.uWarp, warp);
+              gl.uniform3f(P.comp.u.uMood, mood[0], mood[1], mood[2]);
               pass(null, gl.drawingBufferWidth, gl.drawingBufferHeight, false);
       
               gl.bindVertexArray(null);
@@ -1741,7 +1753,10 @@ window.__ModuleLoader__.load({
             vignette: qnum('vig', 0.45), scanline: qnum('scan', 0.015),
             streak: qnum('streak', 0.18),          // 变形镜头光条的基础强度
             abBoost: qnum('abBoost', 2.4),         // 每单位 flash 额外加的色散量
-            streakBoost: qnum('streakBoost', 1.9)  // 每单位 flash 额外加的光条
+            streakBoost: qnum('streakBoost', 1.9), // 每 unit flash 额外加的光条
+            warp: qnum('warp', 0.0),               // 引力透镜基础强度
+            warpBoost: qnum('warpBoost', 1.0),     // 每单位 flash 额外加的透镜扭曲
+            mood: [1, 1, 1]                        // 语义化染色（由宿主按事件类型写入）
           };
       
           E.resize = function (cssW, cssH, dpr) {
@@ -1762,6 +1777,8 @@ window.__ModuleLoader__.load({
           E.zoom = function (dz) {
             E.cam.dist = U.clamp(E.cam.dist * (1 + dz * 0.0011), 7, 46);
           };
+          E.mouse = { x: 0, y: 0 };   // 归一化 [-1, 1]，由宿主（页面 / 插件）写入；视差用
+          E.dolly = 1;
       
           function updateCamera(dt) {
             var c = E.cam;
@@ -1772,10 +1789,14 @@ window.__ModuleLoader__.load({
               c.pitch = U.lerp(c.pitch, 0.15 + 0.10 * Math.sin(E.time * 0.14), 0.015);
             }
             c.pitch = U.clamp(c.pitch, -1.05, 1.05);
-            var cy = Math.cos(c.pitch), sy = Math.sin(c.pitch);
-            E.eye[0] = c.target[0] + Math.cos(c.yaw) * cy * c.dist;
-            E.eye[1] = c.target[1] + sy * c.dist;
-            E.eye[2] = c.target[2] + Math.sin(c.yaw) * cy * c.dist;
+            // 视差：鼠标偏离中心时视线轻微偏转（±~5°），推镜时距离乘 dolly 系数
+            var yawE = c.yaw + (E.mxs || 0) * 0.09;
+            var pitchE = U.clamp(c.pitch + (E.mys || 0) * 0.05, -1.05, 1.05);
+            var distE = c.dist * (E.dolly || 1);
+            var cy = Math.cos(pitchE), sy = Math.sin(pitchE);
+            E.eye[0] = c.target[0] + Math.cos(yawE) * cy * distE;
+            E.eye[1] = c.target[1] + sy * distE;
+            E.eye[2] = c.target[2] + Math.sin(yawE) * cy * distE;
             var aspect = E.cssW / Math.max(1, E.cssH);
             U.mat4.perspective(E.proj, 45 * U.deg, aspect, 0.1, 140);
             E.proj[8] = c.panX || 0; // 水平构图偏移：把主体推到画面黄金分割位
@@ -1795,6 +1816,11 @@ window.__ModuleLoader__.load({
           E.render = function (frame) {
             var t = frame.time, dt = frame.dt || 0.016;
             E.time = t;
+            // 推镜（flash 到峰值时相机向前推进 ~8%，再平滑回位）＋ 鼠标视差缓动
+            var fk = 1 - Math.exp(-dt * 5.0);
+            E.dolly = (E.dolly || 1) + ((1 - 0.08 * (frame.flash || 0)) - (E.dolly || 1)) * fk;
+            E.mxs = (E.mxs || 0) + ((E.mouse ? E.mouse.x : 0) - (E.mxs || 0)) * (1 - Math.exp(-dt * 3.2));
+            E.mys = (E.mys || 0) + ((E.mouse ? E.mouse.y : 0) - (E.mys || 0)) * (1 - Math.exp(-dt * 3.2));
             updateCamera(dt);
             var W = canvas.width, H = canvas.height;
       
@@ -2051,6 +2077,8 @@ window.__ModuleLoader__.load({
                   exposure: E.post.exposure + (frame.flash || 0) * 0.10,
                   aberration: E.post.aberration + 0.00025 * (frame.energy || 0) + (E.post.abBoost || 0) * 0.0006 * (frame.flash || 0),
                   streak: (E.post.streak || 0) + (E.post.streakBoost || 0) * (frame.flash || 0),
+                  warp: (E.post.warp || 0) + (E.post.warpBoost || 0) * (frame.flash || 0),
+                  mood: E.post.mood,
                   grain: E.post.grain, vignette: E.post.vignette, scanline: E.post.scanline,
                   heat: Math.min(1, (frame.energy || 0) + (frame.flash || 0) * 0.4), time: t
                 });
@@ -2568,9 +2596,16 @@ window.__ModuleLoader__.load({
             if (!d || !d.type) return;
             if (d.type === 'token') {
               src.tokens++;
+              // 语义化配色依据：host 插件给每个 token 标了 kind（text / reasoning / tool 等）
+              src.kind = String(d.kind || 'text').toLowerCase();
+              src.kindAt = performance.now();
               onToken(d.text || '·');
             } else if (d.type === 'call.start') {
               src.calls++;
+              src.phase = 'start';
+              src.kindAt = performance.now();
+            } else if (d.type === 'call.end' || d.type === 'call.usage') {
+              src.phase = d.type === 'call.end' ? 'end' : src.phase;
             }
           };
         }
@@ -2817,6 +2852,14 @@ window.__ModuleLoader__.load({
             last = 0;
           }
           window.addEventListener('resize', resize);
+          // 鼠标视差：把指针位置归一化到 [-1, 1] 写给引擎，相机随之轻微偏转
+          var onMove = function (e) {
+            try {
+              engine.mouse.x = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+              engine.mouse.y = (0.5 - e.clientY / Math.max(1, window.innerHeight)) * 2;
+            } catch (e2) { /* ignore */ }
+          };
+          window.addEventListener('mousemove', onMove, { passive: true });
           settleRef.current = function () {
             try { measure(); engine.resize(window.innerWidth, window.innerHeight, dpr); } catch (e) { /* ignore */ }
             last = 0;
@@ -2900,7 +2943,20 @@ window.__ModuleLoader__.load({
               engine.post.scanline = 0.012;
               engine.post.abBoost = 3.0;
               engine.post.streakBoost = 2.2;
+              engine.post.warpBoost = 0.85;
             }
+            // 语义化配色：reasoning/thinking → 暖金；tool → 紫；正文 → 冷白青（无事件 2.6s 后回到中性）
+            (function () {
+              var mt = [1, 1, 1];
+              var kk = source.kind, age = ts - (source.kindAt || 0);
+              if (kk && age < 2600) {
+                if (/reason|think/.test(kk)) mt = [1.16, 0.94, 0.70];
+                else if (/tool/.test(kk)) mt = [1.10, 0.84, 1.24];
+              }
+              var md = engine.post.mood || (engine.post.mood = [1, 1, 1]);
+              var mk = 1 - Math.exp(-dt * 3.0);
+              md[0] += (mt[0] - md[0]) * mk; md[1] += (mt[1] - md[1]) * mk; md[2] += (mt[2] - md[2]) * mk;
+            })();
             document.documentElement.setAttribute('data-nab-frames', String((parseInt(document.documentElement.getAttribute('data-nab-frames')||'0',10)+1)));
             frameCount++;
             signal.step(dt, t);
@@ -2980,6 +3036,7 @@ window.__ModuleLoader__.load({
             disposed = true;
             if (raf) cancelAnimationFrame(raf);
             window.removeEventListener('resize', resize);
+            window.removeEventListener('mousemove', onMove);
             window.removeEventListener('error', onErr);
             try { clearInterval(paintTimer); } catch (e) { /* ignore */ }
             try { source.dispose(); } catch (e) { /* ignore */ }

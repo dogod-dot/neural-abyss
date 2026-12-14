@@ -186,9 +186,16 @@ function createAbyssLayer(React, NL) {
         if (!d || !d.type) return;
         if (d.type === 'token') {
           src.tokens++;
+          // 语义化配色依据：host 插件给每个 token 标了 kind（text / reasoning / tool 等）
+          src.kind = String(d.kind || 'text').toLowerCase();
+          src.kindAt = performance.now();
           onToken(d.text || '·');
         } else if (d.type === 'call.start') {
           src.calls++;
+          src.phase = 'start';
+          src.kindAt = performance.now();
+        } else if (d.type === 'call.end' || d.type === 'call.usage') {
+          src.phase = d.type === 'call.end' ? 'end' : src.phase;
         }
       };
     }
@@ -435,6 +442,14 @@ function createAbyssLayer(React, NL) {
         last = 0;
       }
       window.addEventListener('resize', resize);
+      // 鼠标视差：把指针位置归一化到 [-1, 1] 写给引擎，相机随之轻微偏转
+      var onMove = function (e) {
+        try {
+          engine.mouse.x = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+          engine.mouse.y = (0.5 - e.clientY / Math.max(1, window.innerHeight)) * 2;
+        } catch (e2) { /* ignore */ }
+      };
+      window.addEventListener('mousemove', onMove, { passive: true });
       settleRef.current = function () {
         try { measure(); engine.resize(window.innerWidth, window.innerHeight, dpr); } catch (e) { /* ignore */ }
         last = 0;
@@ -518,7 +533,20 @@ function createAbyssLayer(React, NL) {
           engine.post.scanline = 0.012;
           engine.post.abBoost = 3.0;
           engine.post.streakBoost = 2.2;
+          engine.post.warpBoost = 0.85;
         }
+        // 语义化配色：reasoning/thinking → 暖金；tool → 紫；正文 → 冷白青（无事件 2.6s 后回到中性）
+        (function () {
+          var mt = [1, 1, 1];
+          var kk = source.kind, age = ts - (source.kindAt || 0);
+          if (kk && age < 2600) {
+            if (/reason|think/.test(kk)) mt = [1.16, 0.94, 0.70];
+            else if (/tool/.test(kk)) mt = [1.10, 0.84, 1.24];
+          }
+          var md = engine.post.mood || (engine.post.mood = [1, 1, 1]);
+          var mk = 1 - Math.exp(-dt * 3.0);
+          md[0] += (mt[0] - md[0]) * mk; md[1] += (mt[1] - md[1]) * mk; md[2] += (mt[2] - md[2]) * mk;
+        })();
         document.documentElement.setAttribute('data-nab-frames', String((parseInt(document.documentElement.getAttribute('data-nab-frames')||'0',10)+1)));
         frameCount++;
         signal.step(dt, t);
@@ -598,6 +626,7 @@ function createAbyssLayer(React, NL) {
         disposed = true;
         if (raf) cancelAnimationFrame(raf);
         window.removeEventListener('resize', resize);
+        window.removeEventListener('mousemove', onMove);
         window.removeEventListener('error', onErr);
         try { clearInterval(paintTimer); } catch (e) { /* ignore */ }
         try { source.dispose(); } catch (e) { /* ignore */ }

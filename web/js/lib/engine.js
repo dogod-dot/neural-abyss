@@ -646,7 +646,10 @@
       vignette: qnum('vig', 0.45), scanline: qnum('scan', 0.015),
       streak: qnum('streak', 0.18),          // 变形镜头光条的基础强度
       abBoost: qnum('abBoost', 2.4),         // 每单位 flash 额外加的色散量
-      streakBoost: qnum('streakBoost', 1.9)  // 每单位 flash 额外加的光条
+      streakBoost: qnum('streakBoost', 1.9), // 每 unit flash 额外加的光条
+      warp: qnum('warp', 0.0),               // 引力透镜基础强度
+      warpBoost: qnum('warpBoost', 1.0),     // 每单位 flash 额外加的透镜扭曲
+      mood: [1, 1, 1]                        // 语义化染色（由宿主按事件类型写入）
     };
 
     E.resize = function (cssW, cssH, dpr) {
@@ -667,6 +670,8 @@
     E.zoom = function (dz) {
       E.cam.dist = U.clamp(E.cam.dist * (1 + dz * 0.0011), 7, 46);
     };
+    E.mouse = { x: 0, y: 0 };   // 归一化 [-1, 1]，由宿主（页面 / 插件）写入；视差用
+    E.dolly = 1;
 
     function updateCamera(dt) {
       var c = E.cam;
@@ -677,10 +682,14 @@
         c.pitch = U.lerp(c.pitch, 0.15 + 0.10 * Math.sin(E.time * 0.14), 0.015);
       }
       c.pitch = U.clamp(c.pitch, -1.05, 1.05);
-      var cy = Math.cos(c.pitch), sy = Math.sin(c.pitch);
-      E.eye[0] = c.target[0] + Math.cos(c.yaw) * cy * c.dist;
-      E.eye[1] = c.target[1] + sy * c.dist;
-      E.eye[2] = c.target[2] + Math.sin(c.yaw) * cy * c.dist;
+      // 视差：鼠标偏离中心时视线轻微偏转（±~5°），推镜时距离乘 dolly 系数
+      var yawE = c.yaw + (E.mxs || 0) * 0.09;
+      var pitchE = U.clamp(c.pitch + (E.mys || 0) * 0.05, -1.05, 1.05);
+      var distE = c.dist * (E.dolly || 1);
+      var cy = Math.cos(pitchE), sy = Math.sin(pitchE);
+      E.eye[0] = c.target[0] + Math.cos(yawE) * cy * distE;
+      E.eye[1] = c.target[1] + sy * distE;
+      E.eye[2] = c.target[2] + Math.sin(yawE) * cy * distE;
       var aspect = E.cssW / Math.max(1, E.cssH);
       U.mat4.perspective(E.proj, 45 * U.deg, aspect, 0.1, 140);
       E.proj[8] = c.panX || 0; // 水平构图偏移：把主体推到画面黄金分割位
@@ -700,6 +709,11 @@
     E.render = function (frame) {
       var t = frame.time, dt = frame.dt || 0.016;
       E.time = t;
+      // 推镜（flash 到峰值时相机向前推进 ~8%，再平滑回位）＋ 鼠标视差缓动
+      var fk = 1 - Math.exp(-dt * 5.0);
+      E.dolly = (E.dolly || 1) + ((1 - 0.08 * (frame.flash || 0)) - (E.dolly || 1)) * fk;
+      E.mxs = (E.mxs || 0) + ((E.mouse ? E.mouse.x : 0) - (E.mxs || 0)) * (1 - Math.exp(-dt * 3.2));
+      E.mys = (E.mys || 0) + ((E.mouse ? E.mouse.y : 0) - (E.mys || 0)) * (1 - Math.exp(-dt * 3.2));
       updateCamera(dt);
       var W = canvas.width, H = canvas.height;
 
@@ -956,6 +970,8 @@
             exposure: E.post.exposure + (frame.flash || 0) * 0.10,
             aberration: E.post.aberration + 0.00025 * (frame.energy || 0) + (E.post.abBoost || 0) * 0.0006 * (frame.flash || 0),
             streak: (E.post.streak || 0) + (E.post.streakBoost || 0) * (frame.flash || 0),
+            warp: (E.post.warp || 0) + (E.post.warpBoost || 0) * (frame.flash || 0),
+            mood: E.post.mood,
             grain: E.post.grain, vignette: E.post.vignette, scanline: E.post.scanline,
             heat: Math.min(1, (frame.energy || 0) + (frame.flash || 0) * 0.4), time: t
           });

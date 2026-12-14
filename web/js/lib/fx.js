@@ -119,6 +119,8 @@ uniform sampler2D uBloom;
 uniform vec4 uBloomExp;
 uniform vec4 uScreen;
 uniform vec4 uTimeAspect;
+uniform float uWarp;
+uniform vec3 uMood;
 out vec4 oColor;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -155,6 +157,9 @@ void main() {
   float r2 = dot(p, p);
 
   vec2 q = p * (1.0 - lens * r2);
+  // 冲击波引力透镜：峰值时整幅画面沿径向被"吸"一下（中心强、边缘衰减），200ms 内衰减回位
+  float wp = uWarp * exp(-r2 * 1.7);
+  q *= 1.0 + wp * 0.16;
   q.x /= aspect;
   vec2 uv = vec2(0.5) + q;
 
@@ -196,6 +201,7 @@ void main() {
   }
 
   col *= exposure;
+  col *= uMood;
 
   float lum = dot(col, LUMA);
   col += vec3(0.030, 0.0, 0.042) * heat * smoothstep(0.02, 0.55, lum);
@@ -239,6 +245,8 @@ void main() {
     exposure: 1.05,
     aberration: 0.0016,
     streak: 0.0,
+    warp: 0.0,
+    mood: [1, 1, 1],
     grain: 0.055,
     vignette: 0.42,
     scanline: 0.035,
@@ -602,6 +610,8 @@ void main() {
       var time = num(p.time, DEFAULTS.time);
       var dither = clampf(num(p.dither, 1), 0, 1);
       var lens = clampf(num(p.lens, 0.008 + 0.010 * heat), 0, 0.02);
+      var warp = clampf(num(p.warp, DEFAULTS.warp), 0, 1.5);
+      var mood = (p.mood && p.mood.length === 3) ? p.mood : DEFAULTS.mood;
 
       // 可选 QA 覆盖：NL.fx.override = {bloom:…, threshold:…, …} 会盖在调用方参数之上，
       // 用来在不改集成代码的前提下对真实页面 A/B 参数。默认 null，生产路径零影响。
@@ -660,6 +670,8 @@ void main() {
         gl.uniform4f(P.comp.u.uBloomExp, bloom, exposure, aberration, grain);
         gl.uniform4f(P.comp.u.uScreen, vignette, scanline, heat, lens);
         gl.uniform4f(P.comp.u.uTimeAspect, time, W / Math.max(1, H), dither, streak);
+        gl.uniform1f(P.comp.u.uWarp, warp);
+        gl.uniform3f(P.comp.u.uMood, mood[0], mood[1], mood[2]);
         pass(null, gl.drawingBufferWidth, gl.drawingBufferHeight, false);
 
         gl.bindVertexArray(null);
