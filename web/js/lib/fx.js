@@ -178,6 +178,23 @@ void main() {
   bl += texture(uBloom, uv).rgb * 2.0;
   col += bl * (bloom * 0.1666667);
 
+  // 变形镜头光条（anamorphic streak）：把泛光沿水平方向拉成一条细长的冷蓝光带。
+  // 只在 uTimeAspect.w（streak 强度）> 0 时才跑这 17 次采样。
+  float streak = uTimeAspect.w;
+  if (streak > 0.001) {
+    vec2 sdir = vec2(1.0 / vec2(textureSize(uBloom, 0)).x, 0.0);
+    vec3 st = vec3(0.0);
+    float wsum = 0.0;
+    for (int i = -8; i <= 8; i++) {
+      float fi = float(i);
+      float w = exp(-fi * fi / 26.0);
+      st += texture(uBloom, uv + sdir * fi * 7.0).rgb * w;
+      wsum += w;
+    }
+    st /= wsum;
+    col += st * streak * vec3(0.45, 0.78, 1.35);
+  }
+
   col *= exposure;
 
   float lum = dot(col, LUMA);
@@ -221,6 +238,7 @@ void main() {
     threshold: 0.62,
     exposure: 1.05,
     aberration: 0.0016,
+    streak: 0.0,
     grain: 0.055,
     vignette: 0.42,
     scanline: 0.035,
@@ -576,6 +594,7 @@ void main() {
       var threshold = clampf(num(p.threshold, DEFAULTS.threshold), 0, 4);
       var exposure = clampf(num(p.exposure, DEFAULTS.exposure), 0, 8);
       var aberration = clampf(num(p.aberration, DEFAULTS.aberration), 0, 0.05);
+      var streak = clampf(num(p.streak, DEFAULTS.streak), 0, 3);
       var grain = clampf(num(p.grain, DEFAULTS.grain), 0, 0.3);
       var vignette = clampf(num(p.vignette, DEFAULTS.vignette), 0, 1);
       var scanline = clampf(num(p.scanline, DEFAULTS.scanline), 0, 0.4);
@@ -592,6 +611,7 @@ void main() {
         threshold = clampf(num(ov.threshold, threshold), 0, 4);
         exposure = clampf(num(ov.exposure, exposure), 0, 8);
         aberration = clampf(num(ov.aberration, aberration), 0, 0.05);
+        streak = clampf(num(ov.streak, streak), 0, 3);
         grain = clampf(num(ov.grain, grain), 0, 0.3);
         vignette = clampf(num(ov.vignette, vignette), 0, 1);
         scanline = clampf(num(ov.scanline, scanline), 0, 0.4);
@@ -639,7 +659,7 @@ void main() {
         bindTex1(LV[0].tex);
         gl.uniform4f(P.comp.u.uBloomExp, bloom, exposure, aberration, grain);
         gl.uniform4f(P.comp.u.uScreen, vignette, scanline, heat, lens);
-        gl.uniform4f(P.comp.u.uTimeAspect, time, W / Math.max(1, H), dither, 0);
+        gl.uniform4f(P.comp.u.uTimeAspect, time, W / Math.max(1, H), dither, streak);
         pass(null, gl.drawingBufferWidth, gl.drawingBufferHeight, false);
 
         gl.bindVertexArray(null);

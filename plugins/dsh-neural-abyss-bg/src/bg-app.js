@@ -510,6 +510,14 @@ function createAbyssLayer(React, NL) {
           engine.post.bloom = cfg.glow ? 1.25 : 0.18;
           engine.post.exposure = postExp;
           engine.post.threshold = cfg.glow ? 0.66 : 1.15;
+          // 电影感调色：基础色散 / 变形光条 / 胶片颗粒 / 暗角；命中闪光时的增强由引擎按 flash 自动加
+          engine.post.streak = cfg.glow ? 0.30 : 0.0;
+          engine.post.aberration = 0.00055;
+          engine.post.grain = 0.042;
+          engine.post.vignette = 0.52;
+          engine.post.scanline = 0.012;
+          engine.post.abBoost = 3.0;
+          engine.post.streakBoost = 2.2;
         }
         document.documentElement.setAttribute('data-nab-frames', String((parseInt(document.documentElement.getAttribute('data-nab-frames')||'0',10)+1)));
         frameCount++;

@@ -542,6 +542,23 @@ window.__ModuleLoader__.load({
         bl += texture(uBloom, uv).rgb * 2.0;
         col += bl * (bloom * 0.1666667);
       
+        // 变形镜头光条（anamorphic streak）：把泛光沿水平方向拉成一条细长的冷蓝光带。
+        // 只在 uTimeAspect.w（streak 强度）> 0 时才跑这 17 次采样。
+        float streak = uTimeAspect.w;
+        if (streak > 0.001) {
+          vec2 sdir = vec2(1.0 / vec2(textureSize(uBloom, 0)).x, 0.0);
+          vec3 st = vec3(0.0);
+          float wsum = 0.0;
+          for (int i = -8; i <= 8; i++) {
+            float fi = float(i);
+            float w = exp(-fi * fi / 26.0);
+            st += texture(uBloom, uv + sdir * fi * 7.0).rgb * w;
+            wsum += w;
+          }
+          st /= wsum;
+          col += st * streak * vec3(0.45, 0.78, 1.35);
+        }
+      
         col *= exposure;
       
         float lum = dot(col, LUMA);
@@ -585,6 +602,7 @@ window.__ModuleLoader__.load({
           threshold: 0.62,
           exposure: 1.05,
           aberration: 0.0016,
+          streak: 0.0,
           grain: 0.055,
           vignette: 0.42,
           scanline: 0.035,
@@ -940,6 +958,7 @@ window.__ModuleLoader__.load({
             var threshold = clampf(num(p.threshold, DEFAULTS.threshold), 0, 4);
             var exposure = clampf(num(p.exposure, DEFAULTS.exposure), 0, 8);
             var aberration = clampf(num(p.aberration, DEFAULTS.aberration), 0, 0.05);
+            var streak = clampf(num(p.streak, DEFAULTS.streak), 0, 3);
             var grain = clampf(num(p.grain, DEFAULTS.grain), 0, 0.3);
             var vignette = clampf(num(p.vignette, DEFAULTS.vignette), 0, 1);
             var scanline = clampf(num(p.scanline, DEFAULTS.scanline), 0, 0.4);
@@ -956,6 +975,7 @@ window.__ModuleLoader__.load({
               threshold = clampf(num(ov.threshold, threshold), 0, 4);
               exposure = clampf(num(ov.exposure, exposure), 0, 8);
               aberration = clampf(num(ov.aberration, aberration), 0, 0.05);
+              streak = clampf(num(ov.streak, streak), 0, 3);
               grain = clampf(num(ov.grain, grain), 0, 0.3);
               vignette = clampf(num(ov.vignette, vignette), 0, 1);
               scanline = clampf(num(ov.scanline, scanline), 0, 0.4);
@@ -1003,7 +1023,7 @@ window.__ModuleLoader__.load({
               bindTex1(LV[0].tex);
               gl.uniform4f(P.comp.u.uBloomExp, bloom, exposure, aberration, grain);
               gl.uniform4f(P.comp.u.uScreen, vignette, scanline, heat, lens);
-              gl.uniform4f(P.comp.u.uTimeAspect, time, W / Math.max(1, H), dither, 0);
+              gl.uniform4f(P.comp.u.uTimeAspect, time, W / Math.max(1, H), dither, streak);
               pass(null, gl.drawingBufferWidth, gl.drawingBufferHeight, false);
       
               gl.bindVertexArray(null);
@@ -1640,6 +1660,42 @@ window.__ModuleLoader__.load({
           gl.bufferData(gl.ARRAY_BUFFER, ringCol, gl.DYNAMIC_DRAW);
           gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
       
+          /* ---------------- 层环刻度（仪器感）：每层 24 根径向短刻线，每 4 根加长 ---------------- */
+          var TICKS = 24;
+          var tickPos = new Float32Array(topo.nLayers * TICKS * 2 * 3);
+          var tickCol = new Float32Array(topo.nLayers * TICKS * 2 * 4);
+          (function () {
+            var ti = 0, rgbT = [0, 0, 0];
+            for (var l = 0; l < topo.nLayers; l++) {
+              var Lt = topo.layers[l];
+              U.hueToRgb(0.50 + 0.32 * (l / Math.max(1, topo.nLayers - 1)), rgbT);
+              for (var k = 0; k < TICKS; k++) {
+                var a = (k / TICKS) * U.TAU;
+                var major = (k % 4) === 0;
+                var r0 = Lt.radius * 1.022;
+                var r1 = Lt.radius * (major ? 1.095 : 1.058);
+                for (var e = 0; e < 2; e++) {
+                  tickPos[ti * 3] = Lt.x;
+                  tickPos[ti * 3 + 1] = Math.cos(a) * (e ? r1 : r0);
+                  tickPos[ti * 3 + 2] = Math.sin(a) * (e ? r1 : r0);
+                  tickCol[ti * 4] = rgbT[0]; tickCol[ti * 4 + 1] = rgbT[1]; tickCol[ti * 4 + 2] = rgbT[2];
+                  tickCol[ti * 4 + 3] = major ? 0.62 : 0.26;
+                  ti++;
+                }
+              }
+            }
+          })();
+          E.vaoTick = gl.createVertexArray();
+          gl.bindVertexArray(E.vaoTick);
+          var vboTickPos = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboTickPos);
+          gl.bufferData(gl.ARRAY_BUFFER, tickPos, gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+          var vboTickCol = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboTickCol);
+          gl.bufferData(gl.ARRAY_BUFFER, tickCol, gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+      
           /* ---------------- 轴心光带 ---------------- */
           var spineN = 80;
           var spinePos = new Float32Array(spineN * 2 * 3);
@@ -1682,7 +1738,10 @@ window.__ModuleLoader__.load({
           E.post = {
             bloom: qnum('bloom', 0.56), threshold: qnum('thr', 0.95), exposure: qnum('exp', 0.44),
             aberration: qnum('ab', 0.0004), grain: qnum('grain', 0.032),
-            vignette: qnum('vig', 0.45), scanline: qnum('scan', 0.015)
+            vignette: qnum('vig', 0.45), scanline: qnum('scan', 0.015),
+            streak: qnum('streak', 0.18),          // 变形镜头光条的基础强度
+            abBoost: qnum('abBoost', 2.4),         // 每单位 flash 额外加的色散量
+            streakBoost: qnum('streakBoost', 1.9)  // 每单位 flash 额外加的光条
           };
       
           E.resize = function (cssW, cssH, dpr) {
@@ -1920,6 +1979,24 @@ window.__ModuleLoader__.load({
               gl.bindBuffer(gl.ARRAY_BUFFER, vboRingCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ringCol);
               useLine([0.006, 0.18]);
               for (var li2 = 0; li2 < topo.nLayers; li2++) gl.drawArrays(gl.LINE_LOOP, li2 * RSEG, RSEG);
+      
+              // 外圈光晕：同一组顶点放大 1.05 倍、亮度压到 42% 再画一遍 —— 单线描边立刻有"环体"厚度
+              for (var li3 = 0; li3 < topo.nLayers; li3++) {
+                for (var sr3 = 0; sr3 < RSEG; sr3++) {
+                  var vi3 = li3 * RSEG + sr3;
+                  ringPos[vi3 * 3 + 1] *= 1.05; ringPos[vi3 * 3 + 2] *= 1.05;
+                  ringCol[vi3 * 4 + 3] *= 0.42;
+                }
+              }
+              gl.bindBuffer(gl.ARRAY_BUFFER, vboRingPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ringPos);
+              gl.bindBuffer(gl.ARRAY_BUFFER, vboRingCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ringCol);
+              useLine([0.004, 0.10]);
+              for (var li4 = 0; li4 < topo.nLayers; li4++) gl.drawArrays(gl.LINE_LOOP, li4 * RSEG, RSEG);
+      
+              // 刻度：静态几何，一次画完 11 层 × 24 根
+              gl.bindVertexArray(E.vaoTick);
+              useLine([0.004, 0.16]);
+              gl.drawArrays(gl.LINES, 0, topo.nLayers * TICKS * 2);
             }
       
             /* 脉冲 */
@@ -1972,7 +2049,8 @@ window.__ModuleLoader__.load({
                   bloom: E.post.bloom + (frame.flash || 0) * 0.22,
                   threshold: E.post.threshold,
                   exposure: E.post.exposure + (frame.flash || 0) * 0.10,
-                  aberration: E.post.aberration + 0.00025 * (frame.energy || 0),
+                  aberration: E.post.aberration + 0.00025 * (frame.energy || 0) + (E.post.abBoost || 0) * 0.0006 * (frame.flash || 0),
+                  streak: (E.post.streak || 0) + (E.post.streakBoost || 0) * (frame.flash || 0),
                   grain: E.post.grain, vignette: E.post.vignette, scanline: E.post.scanline,
                   heat: Math.min(1, (frame.energy || 0) + (frame.flash || 0) * 0.4), time: t
                 });
@@ -2814,6 +2892,14 @@ window.__ModuleLoader__.load({
               engine.post.bloom = cfg.glow ? 1.25 : 0.18;
               engine.post.exposure = postExp;
               engine.post.threshold = cfg.glow ? 0.66 : 1.15;
+              // 电影感调色：基础色散 / 变形光条 / 胶片颗粒 / 暗角；命中闪光时的增强由引擎按 flash 自动加
+              engine.post.streak = cfg.glow ? 0.30 : 0.0;
+              engine.post.aberration = 0.00055;
+              engine.post.grain = 0.042;
+              engine.post.vignette = 0.52;
+              engine.post.scanline = 0.012;
+              engine.post.abBoost = 3.0;
+              engine.post.streakBoost = 2.2;
             }
             document.documentElement.setAttribute('data-nab-frames', String((parseInt(document.documentElement.getAttribute('data-nab-frames')||'0',10)+1)));
             frameCount++;
